@@ -1,0 +1,52 @@
+======================================================================
+Testing: ONE velocity attack through the full pipeline
+======================================================================
+
+Generated 6 velocity attack transactions
+Attacker ID: 237654433218
+Timestamps: 01:01:39 to 01:04:44
+
+Processing transactions...
+
+Txn 1/6: TXN_VELOCITY_00000001
+  Decision: ALLOW
+  Risk Score: 0
+  (No rules triggered)
+
+Txn 2/6: TXN_VELOCITY_00000002
+  Decision: ALLOW
+  Risk Score: 0
+  (No rules triggered)
+
+Txn 3/6: TXN_VELOCITY_00000003
+  Decision: ALLOW
+  Risk Score: 0
+  (No rules triggered)
+
+Txn 4/6: TXN_VELOCITY_00000004
+  Decision: ALLOW
+  Risk Score: 60
+  Rules triggered:
+    [V2] +35 - Total amount 63,820 XAF in 10 minutes (4 transactions)
+    [V4] +25 - 4 transactions during night-time (01:03)
+
+Txn 5/6: TXN_VELOCITY_00000005
+  Decision: ALLOW
+  Risk Score: 60
+  Rules triggered:
+    [V2] +35 - Total amount 75,111 XAF in 10 minutes (5 transactions)
+    [V4] +25 - 5 transactions during night-time (01:04)
+
+Txn 6/6: TXN_VELOCITY_00000006
+  Decision: BLOCK
+  Risk Score: 170
+  Rules triggered:
+    [V1] +40 - 6 outgoing transactions in 5 minutes
+    [V2] +35 - Total amount 85,861 XAF in 10 minutes (6 transactions)
+    [V3] +30 - 5 unique recipients in 5 minutes
+    [V4] +25 - 6 transactions during night-time (01:04)
+    [SEQ_PATTERN] +40 - Suspicious sequence: SSSSS - Rapid sends (velocity attack)
+
+======================================================================
+Expected: Transactions 5-6 should have Risk Score >= 70 (FLAGGED)
+======================================================================

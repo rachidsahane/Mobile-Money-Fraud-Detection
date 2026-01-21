@@ -1,0 +1,245 @@
+# PHASE 2: SYSTEM DESIGN
+
+## 1. SYSTEM ARCHITECTURE DIAGRAM
+
+### 1.1 High-Level Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                     MOBILE MONEY PLATFORMS                          │
+│                   (MTN Mobile Money / Orange Money)                 │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │ Transaction Stream (JSON/API)
+                             ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│                      DATA INGESTION LAYER                           │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │  Transaction Receiver                                         │  │
+│  │  - Validates incoming data                                    │  │
+│  │  - Normalizes format (MTN/Orange → Standard)                 │  │
+│  │  - Adds timestamp, transaction_id                            │  │
+│  └────────────────────────┬─────────────────────────────────────┘  │
+└────────────────────────────┼────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│                    TRANSACTION QUEUE (FIFO)                         │
+│                     [Capacity: 100,000]                             │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│                   FRAUD DETECTION ENGINE (CORE)                     │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │                   Detection Pipeline                          │  │
+│  │                                                               │  │
+│  │  Step 1: Blacklist Check                                     │  │
+│  │  ┌────────────────┐                                          │  │
+│  │  │ Bloom Filter   │  → Quick blacklist screening            │  │
+│  │  └────────────────┘                                          │  │
+│  │          ↓                                                    │  │
+│  │  Step 2: Profile Lookup                                      │  │
+│  │  ┌────────────────┐                                          │  │
+│  │  │ Hash Table     │  → Get account/device info              │  │
+│  │  └────────────────┘                                          │  │
+│  │          ↓                                                    │  │
+│  │  Step 3: Velocity Analysis                                   │  │
+│  │  ┌────────────────┐                                          │  │
+│  │  │ Circular Buffer│  → Check recent transactions            │  │
+│  │  └────────────────┘                                          │  │
+│  │          ↓                                                    │  │
+│  │  Step 4: Pattern Matching                                    │  │
+│  │  ┌────────────────┐                                          │  │
+│  │  │ Trie           │  → Match suspicious patterns            │  │
+│  │  └────────────────┘                                          │  │
+│  │          ↓                                                    │  │
+│  │  Step 5: Relationship Analysis                               │  │
+│  │  ┌────────────────┐                                          │  │
+│  │  │ Graph          │  → Check connections/rings              │  │
+│  │  └────────────────┘                                          │  │
+│  │          ↓                                                    │  │
+│  │  Step 6: Risk Calculation                                    │  │
+│  │  ┌────────────────┐                                          │  │
+│  │  │ Risk Scorer    │  → Calculate total risk                 │  │
+│  │  └────────────────┘                                          │  │
+│  │          ↓                                                    │  │
+│  │  Step 7: Decision Engine                                     │  │
+│  │  ┌────────────────┐                                          │  │
+│  │  │ Decision Maker │  → ALLOW / FLAG / BLOCK                 │  │
+│  │  └────────────────┘                                          │  │
+│  └──────────────────────────┬───────────────────────────────────┘  │
+└────────────────────────────┼────────────────────────────────────────┘
+                             │
+                ┌────────────┼────────────┐
+                │            │            │
+                ▼            ▼            ▼
+         ┌───────────┐ ┌──────────┐ ┌──────────────┐
+         │  ALLOW    │ │   FLAG   │ │    BLOCK     │
+         │  Queue    │ │  Queue   │ │    Queue     │
+         └─────┬─────┘ └────┬─────┘ └──────┬───────┘
+               │            │               │
+               ▼            ▼               ▼
+┌──────────────────────────────────────────────────────────────┐
+│                    ALERT & NOTIFICATION SERVICE              │
+│  ┌────────────┐  ┌────────────┐  ┌──────────────┐          │
+│  │ SMS Sender │  │Email Sender│  │Admin Dashboard│          │
+│  └────────────┘  └────────────┘  └──────────────┘          │
+└──────────────────────────────────────────────────────────────┘
+               │
+               ▼
+┌──────────────────────────────────────────────────────────────┐
+│                    PERSISTENCE LAYER                         │
+│  ┌────────────┐  ┌─────────────┐  ┌──────────────┐         │
+│  │Transaction │  │  Fraud      │  │  Analytics   │         │
+│  │    DB      │  │  Alerts DB  │  │      DB      │         │
+│  └────────────┘  └─────────────┘  └──────────────┘         │
+└──────────────────────────────────────────────────────────────┘
+               │
+               ▼
+┌──────────────────────────────────────────────────────────────┐
+│                    ANALYTICS & REPORTING                     │
+│  ┌────────────┐  ┌─────────────┐  ┌──────────────┐         │
+│  │ Dashboard  │  │   Reports   │  │  ML Training │         │
+│  │  (Real-time)│  │  (Periodic) │  │   (Future)   │         │
+│  └────────────┘  └─────────────┘  └──────────────┘         │
+└──────────────────────────────────────────────────────────────┘
+```
+
+### 1.2 Component Interaction Flow
+
+```
+┌─────────┐
+│Transaction│
+│  Arrives │
+└────┬─────┘
+     │
+     ▼
+[Validation] ──fail──> [Reject + Log]
+     │
+     │ pass
+     ▼
+[Add to Queue]
+     │
+     ▼
+[Dequeue] ← Workers (Multi-threaded)
+     │
+     ▼
+┌──────────────────────────────────┐
+│  PARALLEL CHECKS (Fast Path)    │
+│  ┌────────────┐  ┌────────────┐ │
+│  │Bloom Filter│  │ Hash Table │ │
+│  │ (O(k))     │  │  (O(1))    │ │
+│  └────────────┘  └────────────┘ │
+└──────────────┬───────────────────┘
+               │
+               ▼
+        [Quick Decision?]
+          ├─ Yes (Clean) ──> [ALLOW]
+          │
+          └─ No (Needs Analysis) ──> Continue
+                                       │
+                                       ▼
+┌──────────────────────────────────────────────┐
+│  DEEP ANALYSIS (Slower Path)                │
+│  ┌──────────┐ ┌──────┐ ┌────────┐          │
+│  │ Circular │ │ Trie │ │ Graph  │          │
+│  │  Buffer  │ │(O(L))│ │(O(V+E))│          │
+│  │  (O(n))  │ └──────┘ └────────┘          │
+│  └──────────┘                               │
+└──────────────┬───────────────────────────────┘
+               │
+               ▼
+        [Risk Calculator]
+               │
+               ▼
+     ┌─────────┴─────────┐
+     │                   │
+Risk ≥ 100        70 ≤ Risk < 100        Risk < 70
+     │                   │                    │
+     ▼                   ▼                    ▼
+  [BLOCK]             [FLAG]              [ALLOW]
+     │                   │                    │
+     └───────────────────┴────────────────────┘
+                         │
+                         ▼
+              [Update Data Structures]
+              - Circular Buffer
+              - Hash Table counters
+              - Graph (add edge)
+                         │
+                         ▼
+              [Log to Database]
+                         │
+                         ▼
+              [Send Alerts if needed]
+                         │
+                         ▼
+                      [Done]
+```
+
+### 1.3 Data Flow Architecture
+
+```
+INPUT DATA FLOW:
+================
+
+Mobile Money Transaction:
+{
+  "transaction_id": "TXN_20250112_001234",
+  "user_id": "237670123456",
+  "amount": 25000,
+  "type": "send",
+  "recipient_id": "237670654321",
+  "device_id": "IMEI_123456789",
+  "location": {"lat": 4.0511, "long": 9.7679, "city": "Douala"},
+  "timestamp": "2025-01-12T14:30:45Z",
+  "agent_id": null,
+  "ussd_code": "*126#"
+}
+
+↓ [Normalized]
+
+Internal Transaction Format:
+{
+  "txn_id": "TXN_20250112_001234",
+  "user_id": "237670123456",
+  "amount": 25000.0,
+  "type": "SEND",
+  "recipient_id": "237670654321",
+  "device_id": "IMEI_123456789",
+  "location": {
+    "latitude": 4.0511,
+    "longitude": 9.7679,
+    "city": "Douala",
+    "country": "CM"
+  },
+  "timestamp_ms": 1705070445000,
+  "agent_id": null,
+  "ussd_code": "*126#",
+  "platform": "MTN"
+}
+
+↓ [Fraud Detection]
+
+Risk Assessment:
+{
+  "txn_id": "TXN_20250112_001234",
+  "risk_score": 45,
+  "rules_triggered": [
+    {"rule": "V2", "score": 35, "reason": "High amount velocity"},
+    {"rule": "M1", "score": 10, "reason": "Minor pass-through pattern"}
+  ],
+  "decision": "ALLOW",
+  "processing_time_ms": 12,
+  "checks_performed": {
+    "blacklist": "PASS",
+    "velocity": "WARN",
+    "pattern": "PASS",
+    "relationship": "PASS"
+  }
+}
+
+↓ [Persistence]
+
+Database Record + Alert (if flagged)
+```

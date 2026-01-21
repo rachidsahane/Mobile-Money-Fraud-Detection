@@ -1,0 +1,50 @@
+Testing V1 Rule: Transaction Count Threshold
+======================================================================
+
+Creating 6 SEND transactions from 237670ATTACKER
+Base time: 2026-01-12 02:00:00
+
+Txn 1 at 02:00:00
+  Buffer size: 1
+  Transactions in last 5 min: 1
+  Rule V1 triggered: False
+  Rule V1 score: 0
+  Rule V1 reason: Within normal velocity
+
+Txn 2 at 02:01:00
+  Buffer size: 2
+  Transactions in last 5 min: 2
+  Rule V1 triggered: False
+  Rule V1 score: 0
+  Rule V1 reason: Within normal velocity
+
+Txn 3 at 02:02:00
+  Buffer size: 3
+  Transactions in last 5 min: 3
+  Rule V1 triggered: False
+  Rule V1 score: 0
+  Rule V1 reason: Within normal velocity
+
+Txn 4 at 02:03:00
+  Buffer size: 4
+  Transactions in last 5 min: 4
+  Rule V1 triggered: False
+  Rule V1 score: 0
+  Rule V1 reason: Within normal velocity
+
+Txn 5 at 02:04:00
+  Buffer size: 5
+  Transactions in last 5 min: 5
+  Rule V1 triggered: True
+  Rule V1 score: 40
+  Rule V1 reason: 6 outgoing transactions in 5 minutes
+
+Txn 6 at 02:05:00
+  Buffer size: 6
+  Transactions in last 5 min: 6
+  Rule V1 triggered: True
+  Rule V1 score: 40
+  Rule V1 reason: 7 outgoing transactions in 5 minutes
+
+
+Expected: Transactions 5-6 should trigger (>5 outgoing in 5 min window)
